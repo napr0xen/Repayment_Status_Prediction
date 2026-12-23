@@ -46,8 +46,8 @@ Check that the saved model reproduces its recorded test result:
 python train.py --evaluate
 ```
 
-`models/best_model.joblib` is not tracked in Git. On a fresh clone, run `python train.py --force` once
-to create it; the Prediction Explorer needs it. Only load model files you produced yourself.
+`models/best_model.joblib` is tracked so that a hosted copy can make predictions. Run
+`python train.py --force` to rebuild it yourself. Only load model files from a source you trust.
 
 The three original scripts still run (`python logistic_regression.py`,
 `python random_forest_NOSMOTE.py`, `python xgboost_classweights.py`). They open plot windows and
