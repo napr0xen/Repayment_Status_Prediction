@@ -1,0 +1,13 @@
+{
+  "note": "Transcribed from the confusion-matrix images of the original scripts. Rows = actual, columns = predicted. No probabilities, ROC/PR curves or training times were saved. Do not edit or regenerate.",
+  "labels": ["Defaulted", "Late Payment", "Paid On Time"],
+  "test_set": "Stratified 20% hold-out, random_state=42, 10,000 rows",
+  "experiments": [
+    {"id": "historical_logistic_regression", "name": "Logistic Regression (balanced)", "model": "Logistic Regression", "imbalance": "class weight", "script": "logistic_regression.py", "source": "logistic_confusion_matrix_no_smote.png",
+     "confusion_matrix": [[519, 208, 149], [765, 419, 418], [1839, 1343, 4340]]},
+    {"id": "historical_random_forest", "name": "Random Forest (balanced)", "model": "Random Forest", "imbalance": "class weight", "script": "random_forest_NOSMOTE.py", "source": "rf_no_smote_confusion_matrix.png",
+     "confusion_matrix": [[239, 287, 350], [311, 469, 822], [536, 1284, 5702]]},
+    {"id": "historical_xgboost", "name": "XGBoost (balanced sample weights)", "model": "XGBoost", "imbalance": "class weight", "script": "xgboost_classweights.py", "source": "confusion_matrix_xgboost_class_weight.png",
+     "confusion_matrix": [[420, 291, 165], [532, 575, 495], [1282, 1790, 4450]]}
+  ]
+}

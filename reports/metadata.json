@@ -1,0 +1,24 @@
+{
+  "generated_at": "2026-12-23T16:01:49+00:00",
+  "dataset": "bnpl_dataset.csv",
+  "dataset_sha256": "da77eb03c539c9b8bb6f23698e64f052527c38a4b0e388e5a43e8947c5acbd92",
+  "rows": 50000,
+  "train_rows": 40000,
+  "test_rows": 10000,
+  "labels": [
+    "Defaulted",
+    "Late Payment",
+    "Paid On Time"
+  ],
+  "seed": 42,
+  "primary_metric": "macro_f1",
+  "split": "Stratified 80/20 hold-out, random_state=42",
+  "python": "3.13.16",
+  "packages": {
+    "numpy": "2.4.6",
+    "pandas": "2.3.3",
+    "scikit-learn": "1.9.1",
+    "xgboost": "3.3.0",
+    "imbalanced-learn": "0.14.2"
+  }
+}
