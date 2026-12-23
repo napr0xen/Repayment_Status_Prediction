@@ -1,0 +1,48 @@
+{
+  "id": "improved_xgboost_plain",
+  "name": "XGBoost (no resampling)",
+  "primary_metric": "macro_f1",
+  "selection_rule": "Highest validation macro F1; within 0.002 (noise), the better-calibrated model. Test is not used.",
+  "validation_macro_f1": 0.44531871676480034,
+  "test": {
+    "macro_f1": 0.44340153840351143,
+    "accuracy": 0.5807,
+    "balanced_accuracy": 0.4767228415992104,
+    "macro_precision": 0.45054152032695954,
+    "macro_recall": 0.4767228415992104,
+    "weighted_f1": 0.6245361195250139,
+    "defaulted_precision": 0.2795031055900621,
+    "defaulted_recall": 0.3595890410958904,
+    "defaulted_f1": 0.3145282076884673,
+    "per_class": [
+      {
+        "class": "Defaulted",
+        "precision": 0.2795031055900621,
+        "recall": 0.3595890410958904,
+        "f1": 0.3145282076884673,
+        "support": 876
+      },
+      {
+        "class": "Late Payment",
+        "precision": 0.20930232558139536,
+        "recall": 0.43258426966292135,
+        "f1": 0.282108691227356,
+        "support": 1602
+      },
+      {
+        "class": "Paid On Time",
+        "precision": 0.8628191298094211,
+        "recall": 0.6379952140388194,
+        "f1": 0.7335677162947111,
+        "support": 7522
+      }
+    ],
+    "roc_auc": 0.7118169049762101,
+    "pr_auc": 0.44791022976626477,
+    "defaulted_pr_auc": 0.21133450469588713,
+    "adverse_pr_auc": 0.45677852750120046,
+    "log_loss": 0.6507428288459778,
+    "brier": 0.3627398041851914,
+    "macro_f1_argmax": 0.2912079912496515
+  }
+}
