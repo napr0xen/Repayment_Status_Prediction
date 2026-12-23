@@ -5,11 +5,9 @@ Predicts whether a Buy Now, Pay Later transaction ends as **Paid On Time**, **La
 
 ## Demo
 
-**[▶ Try the live demo](https://napr0xen-bnpl-repayment.streamlit.app/)** (the full dashboard, no sign-up; it may take a moment to wake if nobody has used it lately)
-
 ![Tour of the dashboard: overview, model comparison, classification performance, prediction explorer](docs/demo/tour.gif)
 
-Hosted on Streamlit Community Cloud from `main` (`app.py`, Python 3.13). Full-size screenshots: [overview](docs/demo/overview.png) · [model comparison](docs/demo/model-comparison.png) · [performance](docs/demo/performance.png) · [prediction explorer](docs/demo/prediction.png)
+Full-size screenshots: [overview](docs/demo/overview.png) · [model comparison](docs/demo/model-comparison.png) · [performance](docs/demo/performance.png) · [prediction explorer](docs/demo/prediction.png)
 
 Run it locally (Python 3.13); the second command creates the model that the Prediction Explorer needs:
 
@@ -48,8 +46,8 @@ Check that the saved model reproduces its recorded test result:
 python train.py --evaluate
 ```
 
-`models/best_model.joblib` is tracked so that a hosted copy can make predictions. Run
-`python train.py --force` to rebuild it yourself. Only load model files from a source you trust.
+`models/best_model.joblib` is not tracked in Git. On a fresh clone, run `python train.py --force` once
+to create it; the Prediction Explorer needs it. Only load model files you produced yourself.
 
 The three original scripts still run (`python logistic_regression.py`,
 `python random_forest_NOSMOTE.py`, `python xgboost_classweights.py`). They open plot windows and
