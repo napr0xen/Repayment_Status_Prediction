@@ -5,6 +5,8 @@ Predicts whether a Buy Now, Pay Later transaction ends as **Paid On Time**, **La
 
 ## Demo
 
+**[▶ Try the demo](https://napr0xen.github.io/Repayment_Status_Prediction/)** — the dashboard running in your browser. It installs Python and trains the model on first load, so give it a minute.
+
 ![Tour of the dashboard: overview, model comparison, classification performance, prediction explorer](docs/demo/tour.gif)
 
 Full-size screenshots: [overview](docs/demo/overview.png) · [model comparison](docs/demo/model-comparison.png) · [performance](docs/demo/performance.png) · [prediction explorer](docs/demo/prediction.png)
