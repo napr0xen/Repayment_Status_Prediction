@@ -1,0 +1,12 @@
+# Dashboard appearance. Light or dark still follows the viewer's system.
+[theme.light]
+primaryColor = "#2370cd"
+baseRadius = "8px"
+
+[theme.dark]
+primaryColor = "#338ced"
+baseRadius = "8px"
+
+[client]
+toolbarMode = "minimal"
+showErrorDetails = "none"
