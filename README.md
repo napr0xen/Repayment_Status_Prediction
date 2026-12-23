@@ -61,6 +61,7 @@ The three original scripts still run (`python logistic_regression.py`,
 | `bnpl_ml.py` | Loading, feature engineering, pipeline, metrics (shared by training and dashboard) |
 | `train.py` | Split, tuning, training, evaluation, result writing |
 | `app.py` | Dashboard |
+| `ui.py` | Interactive elements: customer grid, confusion matrix, threshold simulator, risk dial |
 | `.streamlit/config.toml` | Dashboard theme; hides internal error details |
 | `reports/experiments/*.json` | One file per run: metrics, confusion matrix, ROC/PR curves, thresholds, importance |
 | `reports/model_comparison.csv`, `best_model.json`, `metadata.json` | Comparison, selected model, dataset hash and versions |

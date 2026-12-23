@@ -9,8 +9,10 @@ import streamlit as st
 
 from bnpl_ml import (CATEGORICAL, DATA, EXPERIMENTS, LABELS, MODEL_PATH, NUMERIC, RAW, REPORTS,
                      decide, metrics_from_confusion)
+from ui import cohort_view, gauge_view, matrix_view, threshold_view
 
 CLASS_COLORS = alt.Scale(domain=LABELS, range=["#dc3c3d", "#fbb315", "#0aac23"])
+VERBS = ["defaulted", "paid late", "paid on time"]
 ACCENT, ACCENT_SOFT, QUIET = "#2370cd", "#84b9f3", "#8a8a8a"
 METRICS = {
     "macro_f1": "Macro F1 (primary)", "cv_macro_f1": "Validation macro F1", "accuracy": "Accuracy",
@@ -122,21 +124,12 @@ def dots(table, metric, ascending=False, step=30):
     return base.mark_circle(size=130, opacity=1).properties(height=max(200, step * len(table)))
 
 
-def defaulters(cm):
-    """What happened to every 100 customers who really defaulted, as 100 squares."""
-    outcomes = [("Flagged as default", cm[0][0], ACCENT), ("Flagged as late", cm[0][1], ACCENT_SOFT),
-                ("Missed: predicted on time", cm[0][2], QUIET)]
-    exact = np.array([n for _, n, _ in outcomes]) * 100 / sum(cm[0])
-    whole = np.floor(exact).astype(int)
-    whole[np.argsort(whole - exact)[: 100 - whole.sum()]] += 1  # largest remainders, so the total is 100
-    cells = pd.DataFrame({"Outcome": np.repeat([f"{name}: {n}" for (name, _, _), n in zip(outcomes, whole)], whole)})
-    cells["x"], cells["y"] = cells.index % 10, cells.index // 10
-    colors = alt.Scale(domain=list(dict.fromkeys(cells["Outcome"])), range=[c for _, n, c in outcomes if n])
-    st.altair_chart(alt.Chart(cells).mark_square(size=380, opacity=1).encode(
-        x=alt.X("x:O", axis=None), y=alt.Y("y:O", axis=None), tooltip=["Outcome"],
-        color=alt.Color("Outcome:N", scale=colors, sort=None,
-                        legend=alt.Legend(title=None, orient="top", columns=1, labelLimit=300)))
-                    .properties(width=250, height=340).configure_view(strokeWidth=0), width="content")
+def cohort_models(champion):
+    """The selected model first, then each original script's model, for side-by-side switching."""
+    picks = [champion] + [e for e in experiments.values() if e["stage"] == "historical"]
+    return [{"short": "Selected model" if e is champion else "Original " + e["model"],
+             "name": "the selected model" if e is champion else "the original " + e["model"],
+             "cm": e["confusion_matrix"]} for e in picks]
 
 
 # ---------------------------------------------------------------- pages
@@ -151,16 +144,15 @@ def overview():
     originals = [e["test"]["macro_f1"] for e in experiments.values() if e["stage"] == "historical"]
     st.markdown(f"**{champion['name']}** is the selected model. It gives a weak screening signal and "
                 "should not decide who gets credit.")
-    left, right = st.columns([1, 2], gap="large")
+    left, right = st.columns([1, 3], gap="large")
     with left:
         st.metric("Macro F1 on the test set", num(test["macro_f1"]),
                   f"{test['macro_f1'] - max(originals):+.3f} vs best original model" if originals else None)
         st.caption("Average F1 across the three repayment classes. 1.000 would be perfect.")
+        st.caption(f"Of the customers the selected model flags as default, {test['defaulted_precision']:.0%} really did.")
     with right:
-        st.markdown("**Of every 100 customers who defaulted**")
-        defaulters(champion["confusion_matrix"])
-    st.caption(f"Flags cut both ways: {test['defaulted_precision']:.0%} of customers flagged as default "
-               "really did default.")
+        cohort_view(key="cohort", data={"labels": LABELS, "verbs": VERBS, "selected": 0,
+                                        "models": cohort_models(champion)})
 
     st.subheader("Other test scores")
     cards = [("Accuracy", "accuracy"), ("Macro precision", "macro_precision"), ("Macro recall", "macro_recall"),
@@ -289,15 +281,8 @@ def performance():
     test, cm = e["test"], np.array(e["confusion_matrix"])
     matrix, classes, curves_tab, threshold = st.tabs(["Confusion matrix", "By class", "ROC and precision-recall", "Thresholds"])
     with matrix:
-        st.caption("Rows are what really happened. A defaulter predicted 'Paid On Time' is a likely loss; "
-                   "a good payer predicted 'Defaulted' is a lost sale.")
-        long = pd.DataFrame([{"Actual": a, "Predicted": p, "Customers": int(cm[i, j]), "Share": cm[i, j] / cm[i].sum()}
-                             for i, a in enumerate(LABELS) for j, p in enumerate(LABELS)])
-        base = alt.Chart(long).encode(x=alt.X("Predicted:N", sort=LABELS, axis=alt.Axis(labelAngle=0)), y=alt.Y("Actual:N", sort=LABELS),
-                                      tooltip=["Actual", "Predicted", "Customers", alt.Tooltip("Share:Q", format=".1%")])
-        chart((base.mark_rect().encode(color=alt.Color("Share:Q", scale=alt.Scale(range=["#cce3fd", "#0e3d7e"]), title="Share of actual"))
-               + base.mark_text(fontSize=15).encode(text="Customers:Q", color=alt.condition("datum.Share > 0.45", alt.value("white"), alt.value("black"))))
-              .properties(height=300))
+        st.caption("A defaulter predicted 'Paid On Time' is a likely loss; a good payer predicted 'Defaulted' is a lost sale.")
+        matrix_view(key="matrix", data={"labels": LABELS, "verbs": VERBS, "cm": e["confusion_matrix"]})
     with classes:
         report = pd.DataFrame(test["per_class"])
         st.dataframe(report.rename(columns={"class": "Class", "precision": "Precision", "recall": "Recall", "f1": "F1", "support": "Customers"}),
@@ -336,15 +321,16 @@ def performance():
         st.caption("Flag a customer when the predicted probability of the outcome is at least the threshold. "
                    "Exploratory, computed on the test set: do not choose an operating threshold from this chart.")
         frame = pd.DataFrame(curve["thresholds"])
+        start = int((frame["threshold"] - 0.2).abs().idxmin())
+        threshold_view(key="threshold", data={"key": f"{e['id']}|{target_at}", "start": start,
+                                              "prevalence": curve["prevalence"], "rows": curve["thresholds"]})
         names = {"precision": "Precision", "recall": "Recall", "f1": "F1", "flagged": "Customers flagged"}
         long = frame.rename(columns=names).melt("threshold", list(names.values()), "Measure", "Value").dropna()
-        value = st.select_slider("Threshold", frame["threshold"].tolist(), value=0.2)
-        chart(alt.Chart(long).mark_line(strokeWidth=2).encode(
-            x=alt.X("threshold:Q", title="Threshold"), y="Value:Q", color=alt.Color("Measure:N", sort=list(names.values()), scale=alt.Scale(range=[ACCENT, "#f47230", "#00b894", QUIET])), tooltip=["threshold", "Measure", alt.Tooltip("Value:Q", format=".3f")])
-            + alt.Chart(pd.DataFrame({"threshold": [value]})).mark_rule(color="gray").encode(x="threshold:Q"))
-        row = frame[frame["threshold"] == value].iloc[0]
-        for col, key in zip(st.columns(4), ["precision", "recall", "f1", "flagged"]):
-            col.metric(names[key], num(row[key], ".1%"))
+        with st.expander("All thresholds as a chart"):
+            chart(alt.Chart(long).mark_line(strokeWidth=2).encode(
+                x=alt.X("threshold:Q", title="Threshold"), y="Value:Q",
+                color=alt.Color("Measure:N", sort=list(names.values()), scale=alt.Scale(range=[ACCENT, "#f47230", "#00b894", QUIET])),
+                tooltip=["threshold", "Measure", alt.Tooltip("Value:Q", format=".3f")]))
 
 
 def features():
@@ -367,6 +353,20 @@ def features():
             tooltip=["Experiment", "feature", alt.Tooltip("mean:Q", format=".4f")]))
 
 
+PRESETS = {  # example inputs for exploring, not real customers
+    "Typical": {},
+    "Low score, low income": {"Credit_Score": 420, "Annual_Income": 28000, "Purchase_Amount": 1500},
+    "Strong profile": {"Credit_Score": 790, "Annual_Income": 105000, "Purchase_Amount": 200},
+}
+
+
+def apply_preset(bundle):
+    chosen = st.session_state.get("preset")
+    if chosen:
+        for name, value in {**bundle["typical"], **PRESETS[chosen]}.items():
+            st.session_state[f"in_{name}"] = int(value) if name in NUMERIC else value
+
+
 def predict():
     st.title("Prediction explorer")
     if not MODEL_PATH.exists():
@@ -378,44 +378,38 @@ def predict():
         st.error("The saved model could not be loaded. Retrain with `python train.py --force`.")
         return
     st.caption("A model estimate for exploration. It is not a guaranteed outcome or a lending decision.")
-    inputs, result = st.columns([2, 3], gap="large")
+    for name in RAW:
+        st.session_state.setdefault(f"in_{name}", int(bundle["typical"][name]) if name in NUMERIC else bundle["typical"][name])
+    st.pills("Start from an example", list(PRESETS), key="preset", on_change=apply_preset, args=(bundle,))
+    inputs, result = st.columns([1, 2], gap="large")
     values = {}
     with inputs:
         for name in RAW:
             allowed, label = bundle["ranges"][name], pretty(name)
             if name in NUMERIC:
                 low, high = allowed
-                values[name] = st.number_input(label, low, high, int(bundle["typical"][name]),
-                                               help=f"From {low:,} to {high:,}")
+                values[name] = st.number_input(label, low, high, key=f"in_{name}", help=f"From {low:,} to {high:,}")
             else:
-                values[name] = st.selectbox(label, allowed, index=allowed.index(bundle["typical"][name]))
+                values[name] = st.selectbox(label, allowed, key=f"in_{name}")
     with result:
         if any(v is None for v in values.values()):
             st.error("Fill in every field to get an estimate.")
             return
         row = pd.DataFrame([values])
         variants = pd.DataFrame([{**values, name: bundle["typical"][name]} for name in RAW])
-        proba = bundle["pipeline"].predict_proba(pd.concat([row, variants], ignore_index=True))
+        proba = bundle["pipeline"].predict_proba(pd.concat([row, variants], ignore_index=True)).astype(float)
         p, weights = proba[0], bundle["weights"]
-        st.subheader(f"Predicted class: {LABELS[int(decide(p[None, :], weights)[0])]}")
-        b, c = st.columns(2)
-        b.metric("Probability of late or default", f"{1 - p[2]:.1%}")
-        c.metric("Probability of default", f"{p[0]:.1%}")
-        chart(bars(pd.DataFrame({"Class": LABELS, "Probability": p}), "Probability", "Class",
-                   alt.Color("Class:N", scale=CLASS_COLORS, legend=None), fmt=".1%"))
+        champion = experiments.get(bundle["experiment_id"], {})
+        average = champion.get("curves", {}).get("Any adverse", {}).get("prevalence", float(1 - p[2]))
+        effects = sorted(((pretty(n), float(proba[i + 1, 2] - p[2])) for i, n in enumerate(RAW)),
+                         key=lambda item: -abs(item[1]))
+        gauge_view(key="gauge", data={"labels": LABELS, "proba": p.tolist(), "risk": float(1 - p[2]),
+                                      "average": average, "effects": effects,
+                                      "predicted": LABELS[int(decide(p[None, :], weights)[0])]})
         with st.expander("How the class is chosen"):
             st.write("The class with the largest probability × weight wins. Weights: "
                      + ", ".join(f"{n} ×{w:.2f}" for n, w in zip(LABELS, weights))
                      + ". A customer can be classed Defaulted even when default is not the likeliest outcome.")
-        st.subheader("What moves this estimate")
-        effect = pd.DataFrame({"Input": [pretty(n) for n in RAW], "Change": (1 - p[2]) - (1 - proba[1:, 2])})
-        if (effect["Change"].abs() < 0.0005).all():
-            st.info("These values behave like a typical customer. Change an input to see its effect.")
-            return
-        chart(bars(effect, "Change", "Input", fmt="+.1%", height=260,
-                   sort=alt.EncodingSortField("Change", order="descending")))
-        st.caption("Change in late or default probability against the typical training value of that one "
-                   "input. Effects do not add up and do not show cause.")
 
 
 def information():
