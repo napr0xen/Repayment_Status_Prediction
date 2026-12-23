@@ -3,6 +3,20 @@
 Predicts whether a Buy Now, Pay Later transaction ends as **Paid On Time**, **Late Payment** or
 **Defaulted** (three classes), compares models, and presents the results in a Streamlit dashboard.
 
+## Demo
+
+![Tour of the dashboard: overview, model comparison, classification performance, prediction explorer](docs/demo/tour.gif)
+
+Full-size screenshots: [overview](docs/demo/overview.png) · [model comparison](docs/demo/model-comparison.png) · [performance](docs/demo/performance.png) · [prediction explorer](docs/demo/prediction.png)
+
+Run it locally (Python 3.13); the second command creates the model that the Prediction Explorer needs:
+
+```bash
+python -m pip install -r requirements.txt
+python train.py --force
+streamlit run app.py
+```
+
 ## Setup
 
 Verified with Python 3.13.
