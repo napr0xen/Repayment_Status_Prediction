@@ -5,9 +5,11 @@ Predicts whether a Buy Now, Pay Later transaction ends as **Paid On Time**, **La
 
 ## Demo
 
+**[▶ Try the live demo](https://napr0xen-bnpl-repayment.streamlit.app/)** (the full dashboard, no sign-up; it may take a moment to wake if nobody has used it lately)
+
 ![Tour of the dashboard: overview, model comparison, classification performance, prediction explorer](docs/demo/tour.gif)
 
-Full-size screenshots: [overview](docs/demo/overview.png) · [model comparison](docs/demo/model-comparison.png) · [performance](docs/demo/performance.png) · [prediction explorer](docs/demo/prediction.png)
+Hosted on Streamlit Community Cloud from `main` (`app.py`, Python 3.13). Full-size screenshots: [overview](docs/demo/overview.png) · [model comparison](docs/demo/model-comparison.png) · [performance](docs/demo/performance.png) · [prediction explorer](docs/demo/prediction.png)
 
 Run it locally (Python 3.13); the second command creates the model that the Prediction Explorer needs:
 
