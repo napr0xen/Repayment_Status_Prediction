@@ -110,10 +110,16 @@ def num(value, fmt=".3f"):
     return "not recorded" if value is None or pd.isna(value) else format(value, fmt)
 
 
-def ranked(table):
-    """Test macro F1 bars: the selected model in the accent, everything else quiet."""
+def dots(table, metric, ascending=False, step=30):
+    """Scores on a zoomed axis; the selected model in the accent, everything else quiet."""
     table = table.assign(Selected=table["id"] == (best or {}).get("id"))
-    return bars(table, "macro_f1", "Label", alt.condition("datum.Selected", alt.value(ACCENT), alt.value(QUIET)), height=200)
+    base = alt.Chart(table).encode(
+        y=alt.Y("Label:N", sort="x" if ascending else "-x", title=None,
+                axis=alt.Axis(labelLimit=380, labelOverlap=False, grid=True)),
+        x=alt.X(f"{metric}:Q", title=METRICS[metric], scale=alt.Scale(zero=False, padding=12)),
+        color=alt.condition("datum.Selected", alt.value(ACCENT), alt.value(QUIET)),
+        tooltip=["Label", alt.Tooltip(f"{metric}:Q", title=METRICS[metric], format=".4f")])
+    return base.mark_circle(size=130, opacity=1).properties(height=max(200, step * len(table)))
 
 
 def defaulters(cm):
@@ -129,7 +135,7 @@ def defaulters(cm):
     st.altair_chart(alt.Chart(cells).mark_square(size=380, opacity=1).encode(
         x=alt.X("x:O", axis=None), y=alt.Y("y:O", axis=None), tooltip=["Outcome"],
         color=alt.Color("Outcome:N", scale=colors, sort=None,
-                        legend=alt.Legend(title=None, orient="bottom", columns=1, labelLimit=300)))
+                        legend=alt.Legend(title=None, orient="top", columns=1, labelLimit=300)))
                     .properties(width=250, height=340).configure_view(strokeWidth=0), width="content")
 
 
@@ -176,7 +182,7 @@ def overview():
             st.info("Dataset file not found.")
     with right:
         st.subheader("Top runs by test macro F1")
-        chart(ranked(comparison_table(experiments).head(6)))
+        chart(dots(comparison_table(experiments).head(6), "macro_f1"))
 
 
 def dataset():
@@ -211,21 +217,24 @@ def dataset():
     table = table[table.sum(axis=1) >= 20]
     long = table.reset_index().melt("Group", var_name="Class", value_name="Customers")
     long["Share"] = long["Customers"] / long.groupby("Group")["Customers"].transform("sum")
-    base = alt.Chart(long).encode(x=alt.X("Group:N", sort=order, title=pretty(feature)),
-                                  color=alt.Color("Class:N", scale=CLASS_COLORS),
+    base = alt.Chart(long).encode(x=alt.X("Group:N", sort=order, title=pretty(feature), axis=alt.Axis(labelAngle=-40)),
+                                  color=alt.Color("Class:N", scale=CLASS_COLORS, legend=alt.Legend(title=None, orient="top")),
                                   tooltip=["Group", "Class", "Customers", alt.Tooltip("Share:Q", format=".1%")])
-    chart(base.mark_bar().encode(y=alt.Y("Customers:Q")))
-    chart(base.mark_bar().encode(y=alt.Y("Share:Q", axis=alt.Axis(format="%"), title="Share of group")))
+    share, count = st.tabs(["Share of each group", "Number of customers"])
+    with share:
+        chart(base.mark_bar().encode(y=alt.Y("Share:Q", axis=alt.Axis(format="%"), title="Share of group")))
+    with count:
+        chart(base.mark_bar().encode(y=alt.Y("Customers:Q")))
 
     st.subheader("Correlation between numeric features and outcomes")
     frame = df[NUMERIC].rename(columns=pretty)
     frame["Defaulted"] = (df["Repayment_Status"] == "Defaulted").astype(int)
     frame["Any adverse"] = (df["Repayment_Status"] != "Paid On Time").astype(int)
     corr = frame.corr().rename_axis("a").reset_index().melt("a", var_name="b", value_name="r").dropna()
-    base = alt.Chart(corr).encode(x=alt.X("a:N", title=None, axis=alt.Axis(labelAngle=-30, labelLimit=200)), y=alt.Y("b:N", title=None, axis=alt.Axis(labelLimit=200)))
-    chart(base.mark_rect().encode(color=alt.Color("r:Q", scale=alt.Scale(domain=[-1, 0, 1], range=["#1757ac", "#d9d9d9", "#dc3c3d"])),
+    base = alt.Chart(corr).encode(x=alt.X("a:N", title=None, sort=list(frame.columns), axis=alt.Axis(labelAngle=-30, labelLimit=200)), y=alt.Y("b:N", title=None, sort=list(frame.columns), axis=alt.Axis(labelLimit=200)))
+    chart((base.mark_rect().encode(color=alt.Color("r:Q", scale=alt.Scale(domain=[-1, 0, 1], range=["#1757ac", "#d9d9d9", "#dc3c3d"])),
                                   tooltip=["a", "b", alt.Tooltip("r:Q", format=".3f")])
-          + base.mark_text(color="#000").encode(text=alt.Text("r:Q", format=".2f")))
+          + base.mark_text(color="#000").encode(text=alt.Text("r:Q", format=".2f"))).properties(height=380))
     st.caption("Correlation is linear association only; it does not show cause.")
 
     smote = next((e for e in experiments.values() if e.get("imbalance") == "SMOTE" and "train_class_counts" in e), None)
@@ -249,19 +258,20 @@ def comparison():
     if plotted.empty:
         st.info("Nothing to show. Pick another stage or metric.")
     else:
-        lower = metric in ("log_loss", "fit_seconds")
-        plotted = plotted.assign(Selected=plotted["id"] == (best or {}).get("id"))
-        chart(bars(plotted, metric, "Label", alt.condition("datum.Selected", alt.value(ACCENT), alt.value(QUIET)),
-                   sort="x" if lower else "-x"))
+        chart(dots(plotted, metric, ascending=metric in ("log_loss", "fit_seconds"), step=26))
         missing = len(view) - len(plotted)
-        st.caption("The selected model is in blue." + (f" {missing} experiments did not record this metric." if missing else ""))
+        st.caption("The selected model is in blue. The axis does not start at zero."
+                   + (f" {missing} experiments did not record this metric." if missing else ""))
     st.subheader("Ranking by test macro F1")
     st.caption("The model is selected on validation macro F1, so it need not rank first here.")
     show = view.copy()
     show.insert(0, "Rank", range(1, len(show) + 1))
     show.insert(2, "Selected", np.where(show["id"] == (best or {}).get("id"), "Selected", ""))
     st.dataframe(show.drop(columns=["id", "Label"]).rename(columns=METRICS), hide_index=True,
-                 column_config={label: st.column_config.NumberColumn(format="%.3f") for label in METRICS.values()})
+                 column_config={label: st.column_config.NumberColumn(format="%.3f") for label in METRICS.values()},
+                 column_order=["Rank", "Experiment", "Stage", "Selected"] + [METRICS[k] for k in (
+                     "macro_f1", "cv_macro_f1", "accuracy", "defaulted_recall", "defaulted_precision", "roc_auc", "fit_seconds")])
+    st.caption("Every metric is in `reports/model_comparison.csv` and in the chart above.")
     both = view.dropna(subset=["cv_macro_f1"]).melt(["Label"], ["cv_macro_f1", "macro_f1"], "Split", "Macro F1")
     if not both.empty:
         st.subheader("Validation vs test")
@@ -277,59 +287,64 @@ def performance():
     st.title("Classification performance")
     e = pick_experiment("perf")
     test, cm = e["test"], np.array(e["confusion_matrix"])
-    st.subheader("Confusion matrix")
-    st.caption("Rows are what really happened. A defaulter predicted 'Paid On Time' is a likely loss; "
-               "a good payer predicted 'Defaulted' is a lost sale.")
-    long = pd.DataFrame([{"Actual": a, "Predicted": p, "Customers": int(cm[i, j]), "Share": cm[i, j] / cm[i].sum()}
-                         for i, a in enumerate(LABELS) for j, p in enumerate(LABELS)])
-    base = alt.Chart(long).encode(x=alt.X("Predicted:N", sort=LABELS, axis=alt.Axis(labelAngle=0)), y=alt.Y("Actual:N", sort=LABELS),
-                                  tooltip=["Actual", "Predicted", "Customers", alt.Tooltip("Share:Q", format=".1%")])
-    chart((base.mark_rect().encode(color=alt.Color("Share:Q", scale=alt.Scale(range=["#cce3fd", "#0e3d7e"]), title="Share of actual"))
-           + base.mark_text(fontSize=15).encode(text="Customers:Q", color=alt.condition("datum.Share > 0.45", alt.value("white"), alt.value("black"))))
-          .properties(height=300))
-    st.subheader("Classification report")
-    report = pd.DataFrame(test["per_class"])
-    st.dataframe(report.rename(columns={"class": "Class", "precision": "Precision", "recall": "Recall", "f1": "F1", "support": "Customers"}),
-                 hide_index=True, column_config={c: st.column_config.NumberColumn(format="%.3f") for c in ("Precision", "Recall", "F1")})
-    long = report.rename(columns={"precision": "Precision", "recall": "Recall", "f1": "F1"}).melt(
-        "class", ["Precision", "Recall", "F1"], "Measure", "Score")
-    chart(alt.Chart(long).mark_bar(cornerRadiusEnd=4).encode(
-        x=alt.X("class:N", sort=LABELS, title=None, axis=alt.Axis(labelAngle=0)), xOffset=alt.XOffset("Measure:N", sort=["Precision", "Recall", "F1"]),
-        y=alt.Y("Score:Q", scale=alt.Scale(domain=[0, 1])),
-        color=alt.Color("Measure:N", sort=["Precision", "Recall", "F1"], scale=alt.Scale(range=[ACCENT, ACCENT_SOFT, QUIET])),
-        tooltip=["class", "Measure", alt.Tooltip("Score:Q", format=".3f")]))
-    st.caption("Precision: how many flags are right. Recall: how many real cases are caught.")
+    matrix, classes, curves_tab, threshold = st.tabs(["Confusion matrix", "By class", "ROC and precision-recall", "Thresholds"])
+    with matrix:
+        st.caption("Rows are what really happened. A defaulter predicted 'Paid On Time' is a likely loss; "
+                   "a good payer predicted 'Defaulted' is a lost sale.")
+        long = pd.DataFrame([{"Actual": a, "Predicted": p, "Customers": int(cm[i, j]), "Share": cm[i, j] / cm[i].sum()}
+                             for i, a in enumerate(LABELS) for j, p in enumerate(LABELS)])
+        base = alt.Chart(long).encode(x=alt.X("Predicted:N", sort=LABELS, axis=alt.Axis(labelAngle=0)), y=alt.Y("Actual:N", sort=LABELS),
+                                      tooltip=["Actual", "Predicted", "Customers", alt.Tooltip("Share:Q", format=".1%")])
+        chart((base.mark_rect().encode(color=alt.Color("Share:Q", scale=alt.Scale(range=["#cce3fd", "#0e3d7e"]), title="Share of actual"))
+               + base.mark_text(fontSize=15).encode(text="Customers:Q", color=alt.condition("datum.Share > 0.45", alt.value("white"), alt.value("black"))))
+              .properties(height=300))
+    with classes:
+        report = pd.DataFrame(test["per_class"])
+        st.dataframe(report.rename(columns={"class": "Class", "precision": "Precision", "recall": "Recall", "f1": "F1", "support": "Customers"}),
+                     hide_index=True, column_config={c: st.column_config.NumberColumn(format="%.3f") for c in ("Precision", "Recall", "F1")})
+        long = report.rename(columns={"precision": "Precision", "recall": "Recall", "f1": "F1"}).melt(
+            "class", ["Precision", "Recall", "F1"], "Measure", "Score")
+        chart(alt.Chart(long).mark_bar(cornerRadiusEnd=4).encode(
+            x=alt.X("class:N", sort=LABELS, title=None, axis=alt.Axis(labelAngle=0)), xOffset=alt.XOffset("Measure:N", sort=["Precision", "Recall", "F1"]),
+            y=alt.Y("Score:Q", scale=alt.Scale(domain=[0, 1])),
+            color=alt.Color("Measure:N", sort=["Precision", "Recall", "F1"], scale=alt.Scale(range=[ACCENT, ACCENT_SOFT, QUIET])),
+            tooltip=["class", "Measure", alt.Tooltip("Score:Q", format=".3f")]))
+        st.caption("Precision: how many flags are right. Recall: how many real cases are caught.")
 
     if "curves" not in e:
-        st.info("This experiment saved no probabilities, so ROC, PR and threshold views are unavailable.")
+        for tab in (curves_tab, threshold):
+            tab.info("This experiment saved no probabilities, so there is nothing to plot here.")
         return
-    target = st.selectbox("Outcome to detect", list(e["curves"]))
-    curve = e["curves"][target]
-    left, right = st.columns(2)
-    with left:
-        st.markdown(f"**ROC curve** (AUC {curve['roc_auc']:.3f})")
-        chart(alt.Chart(pd.DataFrame(curve["roc"])).mark_line(strokeWidth=2).encode(
-            x=alt.X("fpr:Q", title="False positive rate"), y=alt.Y("tpr:Q", title="True positive rate"), tooltip=["fpr", "tpr"])
-            + alt.Chart(pd.DataFrame({"x": [0, 1]})).mark_line(strokeDash=[4, 4], color="gray").encode(x="x", y="x"))
-    with right:
-        st.markdown(f"**Precision-recall curve** (AP {curve['pr_auc']:.3f}, random = {curve['prevalence']:.3f})")
-        chart(alt.Chart(pd.DataFrame(curve["pr"])).mark_line(strokeWidth=2).encode(
-            x=alt.X("recall:Q", title="Recall"), y=alt.Y("precision:Q", title="Precision"), order="recall:Q",
-            tooltip=["recall", "precision"])
-            + alt.Chart(pd.DataFrame({"y": [curve["prevalence"]]})).mark_rule(strokeDash=[4, 4], color="gray").encode(y="y"))
-    st.subheader("Threshold analysis")
-    st.caption("Flag a customer when the predicted probability of the outcome is at least the threshold. "
-               "Exploratory, computed on the test set: do not choose an operating threshold from this chart.")
-    frame = pd.DataFrame(curve["thresholds"])
-    names = {"precision": "Precision", "recall": "Recall", "f1": "F1", "flagged": "Customers flagged"}
-    long = frame.rename(columns=names).melt("threshold", list(names.values()), "Measure", "Value").dropna()
-    value = st.select_slider("Threshold", frame["threshold"].tolist(), value=0.2)
-    chart(alt.Chart(long).mark_line(strokeWidth=2).encode(
-        x=alt.X("threshold:Q", title="Threshold"), y="Value:Q", color=alt.Color("Measure:N", sort=list(names.values()), scale=alt.Scale(range=[ACCENT, "#f47230", "#00b894", QUIET])), tooltip=["threshold", "Measure", alt.Tooltip("Value:Q", format=".3f")])
-        + alt.Chart(pd.DataFrame({"threshold": [value]})).mark_rule(color="gray").encode(x="threshold:Q"))
-    row = frame[frame["threshold"] == value].iloc[0]
-    for col, key in zip(st.columns(4), ["precision", "recall", "f1", "flagged"]):
-        col.metric(names[key], num(row[key], ".1%"))
+    with curves_tab:
+        target = st.selectbox("Outcome to detect", list(e["curves"]))
+        curve = e["curves"][target]
+        left, right = st.columns(2)
+        with left:
+            st.markdown(f"**ROC curve** (AUC {curve['roc_auc']:.3f})")
+            chart(alt.Chart(pd.DataFrame(curve["roc"])).mark_line(strokeWidth=2).encode(
+                x=alt.X("fpr:Q", title="False positive rate"), y=alt.Y("tpr:Q", title="True positive rate"), tooltip=["fpr", "tpr"])
+                + alt.Chart(pd.DataFrame({"x": [0, 1]})).mark_line(strokeDash=[4, 4], color="gray").encode(x="x", y="x"))
+        with right:
+            st.markdown(f"**Precision-recall curve** (AP {curve['pr_auc']:.3f}, random = {curve['prevalence']:.3f})")
+            chart(alt.Chart(pd.DataFrame(curve["pr"])).mark_line(strokeWidth=2).encode(
+                x=alt.X("recall:Q", title="Recall"), y=alt.Y("precision:Q", title="Precision"), order="recall:Q",
+                tooltip=["recall", "precision"])
+                + alt.Chart(pd.DataFrame({"y": [curve["prevalence"]]})).mark_rule(strokeDash=[4, 4], color="gray").encode(y="y"))
+    with threshold:
+        target_at = st.selectbox("Outcome to flag", list(e["curves"]), key="threshold_target")
+        curve = e["curves"][target_at]
+        st.caption("Flag a customer when the predicted probability of the outcome is at least the threshold. "
+                   "Exploratory, computed on the test set: do not choose an operating threshold from this chart.")
+        frame = pd.DataFrame(curve["thresholds"])
+        names = {"precision": "Precision", "recall": "Recall", "f1": "F1", "flagged": "Customers flagged"}
+        long = frame.rename(columns=names).melt("threshold", list(names.values()), "Measure", "Value").dropna()
+        value = st.select_slider("Threshold", frame["threshold"].tolist(), value=0.2)
+        chart(alt.Chart(long).mark_line(strokeWidth=2).encode(
+            x=alt.X("threshold:Q", title="Threshold"), y="Value:Q", color=alt.Color("Measure:N", sort=list(names.values()), scale=alt.Scale(range=[ACCENT, "#f47230", "#00b894", QUIET])), tooltip=["threshold", "Measure", alt.Tooltip("Value:Q", format=".3f")])
+            + alt.Chart(pd.DataFrame({"threshold": [value]})).mark_rule(color="gray").encode(x="threshold:Q"))
+        row = frame[frame["threshold"] == value].iloc[0]
+        for col, key in zip(st.columns(4), ["precision", "recall", "f1", "flagged"]):
+            col.metric(names[key], num(row[key], ".1%"))
 
 
 def features():
@@ -341,9 +356,9 @@ def features():
     st.caption("This is what the model relies on. It is not proof that a feature causes late payment or default, "
                "and correlated features can share or hide importance.")
     with_data = {i: x for i, x in experiments.items() if "importance" in x}
-    others = st.multiselect("Compare experiments", list(with_data), default=[e["id"]],
+    others = st.multiselect("Compare experiments", list(with_data), default=[e["id"]], help="Pick two or more to compare",
                             format_func=lambda i: with_data[i]["name"] + " · " + with_data[i]["stage"])
-    if others:
+    if len(others) > 1:
         long = pd.concat(pd.DataFrame(with_data[i]["importance"]).assign(Experiment=with_data[i]["name"]) for i in others)
         long["feature"] = long["feature"].map(pretty)
         chart(alt.Chart(long).mark_bar(cornerRadiusEnd=4).encode(
@@ -409,18 +424,39 @@ def information():
     if e["stage"] == "historical":
         st.write(f"Original script `{e['script']}`; results recovered from `{e['source']}`. "
                  "Training date, parameters found by search and probabilities were not saved.")
-    st.table(pd.DataFrame([
-        ("Model", e["model"]), ("Trained at (UTC)", e.get("trained_at", "not recorded")),
+    params = e.get("params")
+    inputs = [pretty(f.split("__")[-1]) for f in e.get("features", [])]
+    weights = e.get("decision_weights")
+    facts = [
+        ("Model", e["model"]),
         ("Class imbalance", e.get("imbalance", "not recorded")),
-        ("Parameters", json.dumps(e.get("params")) if "params" in e else "not recorded"),
-        ("Model inputs", ", ".join(e.get("features", [])) or "not recorded"),
-        ("Decision weights", str(e.get("decision_weights", "not recorded"))),
+        ("Parameters", ", ".join(f"{pretty(k)} {v}" for k, v in params.items()) if params else "not recorded"),
+        ("Decision weights", ", ".join(f"{n} ×{w:.2f}" for n, w in zip(LABELS, weights)) if weights else "not recorded"),
         ("Validation", e.get("validation", {}).get("method", "not recorded")),
-    ], columns=["Field", "Value"]).set_index("Field"))
-    st.subheader("Evaluation setup and data source")
-    st.json(meta or {"note": "metadata.json not found"})
-    st.caption("Numeric inputs are standardised and categorical inputs one-hot encoded, fitted on training data only. "
-               "SMOTE, where used, runs inside the training pipeline only.")
+        ("Trained", e.get("trained_at", "not recorded").replace("T", " ").replace("+00:00", " UTC")),
+    ]
+    left, right = st.columns(2, gap="large")
+    with left:
+        st.subheader("This run")
+        st.table(pd.DataFrame(facts, columns=["Field", "Value"]).set_index("Field"))
+        if inputs:
+            st.markdown("**Model inputs after encoding**")
+            st.caption(", ".join(inputs))
+    with right:
+        st.subheader("Evaluation setup")
+        if not meta:
+            st.info("`reports/metadata.json` was not found.")
+        else:
+            st.table(pd.DataFrame([
+                ("Dataset", f"{meta['dataset']}, {meta['rows']:,} rows"),
+                ("Fingerprint (SHA-256)", meta["dataset_sha256"][:16]),
+                ("Split", meta["split"]),
+                ("Train / test rows", f"{meta['train_rows']:,} / {meta['test_rows']:,}"),
+                ("Python", meta["python"]),
+                *[(name, v) for name, v in meta["packages"].items()],
+            ], columns=["Field", "Value"]).set_index("Field"))
+        st.caption("Scaling and encoding are fitted on training data only. SMOTE, where used, "
+                   "runs inside the training pipeline only.")
 
 
 st.set_page_config(page_title="BNPL Credit Risk Intelligence", layout="wide")
@@ -430,12 +466,12 @@ if problems:
 if not experiments:
     st.error("No experiment results found. Run `python train.py`.")
     st.stop()
-st.navigation([
-    st.Page(overview, title="Executive overview", default=True),
-    st.Page(dataset, title="Dataset intelligence"),
-    st.Page(comparison, title="Model comparison"),
-    st.Page(performance, title="Classification performance"),
-    st.Page(features, title="Feature intelligence"),
-    st.Page(predict, title="Prediction explorer"),
-    st.Page(information, title="Model information"),
-]).run()
+st.navigation({
+    "Results": [st.Page(overview, title="Executive overview", default=True),
+                st.Page(comparison, title="Model comparison"),
+                st.Page(performance, title="Classification performance"),
+                st.Page(features, title="Feature intelligence")],
+    "Data": [st.Page(dataset, title="Dataset intelligence")],
+    "Model": [st.Page(predict, title="Prediction explorer"),
+              st.Page(information, title="Model information")],
+}).run()
